@@ -78,7 +78,8 @@ const processQueue = (error, token = null) => {
 };
 
 const request = async (method, path, body, options = {}, isRetry = false) => {
-  const useCache = method === "GET" && options.cache !== false;
+  const opts = options || {};
+  const useCache = method === "GET" && opts.cache !== false;
   const cacheKey = useCache ? getCacheKey(method, path) : null;
 
   if (useCache && cacheKey) {
