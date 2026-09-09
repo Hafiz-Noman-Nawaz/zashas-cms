@@ -270,7 +270,25 @@ export default function ProductsPage() {
       label: "Price",
       render: (row) => `PKR ${row.price}`
     },
-    { key: "stock", label: "Stock" },
+    {
+      key: "stock",
+      label: "Stock",
+      render: (row) => {
+        const s = Number(row.stock || 0);
+        if (s <= 0) {
+          return <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-800">Out of Stock</span>;
+        }
+        if (s <= 3) {
+          return (
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-xs font-semibold text-amber-700">{s} pcs</span>
+              <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse" title="Low Stock Warning" />
+            </div>
+          );
+        }
+        return <span className="font-mono text-xs text-sand-700">{s} pcs</span>;
+      }
+    },
     {
       key: "flags",
       label: "Tags",

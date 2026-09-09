@@ -101,21 +101,46 @@ export default function OrdersPage() {
     setPage((prev) => Math.min(prev, totalPages));
   }, [totalPages]);
 
-  const updateStatus = async (orderId, forcedStatus = null) => {
+  const updateStatus = async (orderId, forcedStatus = null, courierDetails = null) => {
     const status = forcedStatus || statusUpdates[orderId];
     try {
-      await api.put(`/orders/${orderId}/status`, { status });
+      const payload = { status };
+      if (courierDetails) {
+        payload.courierDetails = courierDetails;
+      }
+      await api.put(`/orders/${orderId}/status`, payload);
       setMessage(`Order status updated to ${status}.`);
       setItems((prev) =>
         prev.map((item) =>
-          item.id === orderId ? { ...item, status } : item
+          item.id === orderId ? { ...item, status, ...(courierDetails ? { courierDetails } : {}) } : item
         )
       );
       if (selectedOrder && selectedOrder.id === orderId) {
-        setSelectedOrder((prev) => ({ ...prev, status }));
+        setSelectedOrder((prev) => ({ ...prev, status, ...(courierDetails ? { courierDetails } : {}) }));
       }
     } catch (err) {
       setError(err.message || "Failed to update status");
+    }
+  };
+
+  const saveCourierDetails = async (orderId, courierData) => {
+    try {
+      const currentStatus = statusUpdates[orderId] || selectedOrder?.status || "shipped";
+      await api.put(`/orders/${orderId}/status`, {
+        status: currentStatus,
+        courierDetails: courierData
+      });
+      setMessage("Courier dispatch details saved successfully!");
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === orderId ? { ...item, courierDetails: courierData } : item
+        )
+      );
+      if (selectedOrder && selectedOrder.id === orderId) {
+        setSelectedOrder((prev) => ({ ...prev, courierDetails: courierData }));
+      }
+    } catch (err) {
+      setError(err.message || "Failed to save courier details");
     }
   };
 
@@ -420,6 +445,79 @@ export default function OrdersPage() {
                             <MessageSquare size={13} /> WhatsApp Customer
                           </a>
                         )}
+                      </div>
+
+                      {/* COURIER & SHIPMENT DISPATCH MANAGER */}
+                      <div className="mt-4 pt-4 border-t border-sand-200">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold uppercase tracking-wider text-sand-700 flex items-center gap-1">
+                            <Truck size={14} className="text-amber-600" /> Courier Dispatch & Tracking
+                          </span>
+                          {selectedOrder.courierDetails?.trackingNumber && (
+                            <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                              DISPATCH LOGGED
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div>
+                            <label className="block text-[11px] text-sand-600 mb-0.5">Courier Service</label>
+                            <select
+                              defaultValue={selectedOrder.courierDetails?.courierName || "Trax"}
+                              id={`courier-name-${selectedOrder.id}`}
+                              className="w-full rounded border border-sand-300 p-1.5 bg-white text-ink-900 text-xs"
+                            >
+                              <option value="Trax">Trax Logistics</option>
+                              <option value="TCS">TCS Courier</option>
+                              <option value="Leopards">Leopards Courier</option>
+                              <option value="PostEx">PostEx</option>
+                              <option value="Call Courier">Call Courier</option>
+                              <option value="M&P">M&P Express</option>
+                              <option value="Rider">Direct Rider</option>
+                            </select>
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-sand-600 mb-0.5">Tracking Number / CN</label>
+                            <input
+                              type="text"
+                              id={`courier-tracking-${selectedOrder.id}`}
+                              defaultValue={selectedOrder.courierDetails?.trackingNumber || ""}
+                              placeholder="e.g. TRX12345678"
+                              className="w-full rounded border border-sand-300 p-1.5 bg-white text-ink-900 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const courierName = document.getElementById(`courier-name-${selectedOrder.id}`)?.value;
+                              const trackingNumber = document.getElementById(`courier-tracking-${selectedOrder.id}`)?.value;
+                              saveCourierDetails(selectedOrder.id, {
+                                courierName,
+                                trackingNumber
+                              });
+                            }}
+                            className="text-xs bg-ink-900 hover:bg-ink-800 text-white px-3 py-1.5 rounded font-medium transition-colors"
+                          >
+                            Save Tracking ID
+                          </button>
+
+                          {selectedOrder.customerDetails?.phone && (
+                            <a
+                              href={`https://wa.me/${selectedOrder.customerDetails.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                                `Salam ${selectedOrder.customerDetails.fullName}! ✨\n\nGreat news! Your order from *Zasha's Collection* has been dispatched! 📦\n\nOrder ID: #${selectedOrder.id.slice(-6).toUpperCase()}\nCourier: ${selectedOrder.courierDetails?.courierName || 'Courier'}\nTracking Number: ${selectedOrder.courierDetails?.trackingNumber || 'Available shortly'}\nParcel Amount: PKR ${Number(selectedOrder.totalAmount || 0).toLocaleString()}\n\nYou can track your parcel on our website at https://zashas.vercel.app/track-order or directly via the courier portal.\n\nThank you for shopping with Zasha's!`
+                              )}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-xs bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded font-medium transition-colors"
+                            >
+                              <MessageSquare size={12} /> Send Tracking on WhatsApp
+                            </a>
+                          )}
+                        </div>
                       </div>
 
                       {selectedOrder.customerDetails.notes && (
