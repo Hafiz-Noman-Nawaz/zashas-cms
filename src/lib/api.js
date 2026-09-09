@@ -1,6 +1,6 @@
 import axios from "axios";
 
-import { getAccessToken } from "./storage";
+import { getAccessToken, getRefreshToken, setAccessToken, clearStoredAuth } from "./storage";
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:4000/api";
@@ -58,11 +58,26 @@ const handleError = (err) => {
   const message =
     err.response?.data?.message || err.message || "Request failed";
   const error = new Error(message);
+  error.status = err.response?.status || 500;
   error.details = err.response?.data?.details || null;
   throw error;
 };
 
-const request = async (method, path, body, options = {}) => {
+let isRefreshing = false;
+let failedQueue = [];
+
+const processQueue = (error, token = null) => {
+  failedQueue.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueue = [];
+};
+
+const request = async (method, path, body, options = {}, isRetry = false) => {
   const useCache = method === "GET" && options.cache !== false;
   const cacheKey = useCache ? getCacheKey(method, path) : null;
 
@@ -99,6 +114,43 @@ const request = async (method, path, body, options = {}) => {
 
     return data;
   } catch (err) {
+    const status = err.response?.status;
+    // Attempt automatic refresh if 401, not already retrying, and path is not login/refresh
+    if (status === 401 && !isRetry && !path.includes("/auth/")) {
+      const refreshToken = getRefreshToken();
+      if (refreshToken) {
+        if (!isRefreshing) {
+          isRefreshing = true;
+          try {
+            const refreshRes = await apiClient.post("/auth/refresh-token", { refreshToken });
+            const newAccessToken = refreshRes.data?.data?.accessToken;
+            if (newAccessToken) {
+              setAccessToken(newAccessToken);
+              processQueue(null, newAccessToken);
+              isRefreshing = false;
+              return request(method, path, body, options, true);
+            }
+          } catch (refreshErr) {
+            processQueue(refreshErr, null);
+            isRefreshing = false;
+            clearStoredAuth();
+            if (typeof window !== "undefined") {
+              window.location.href = "/login";
+            }
+            handleError(err);
+          }
+        } else {
+          // Wait for the in-flight refresh to resolve
+          return new Promise((resolve, reject) => {
+            failedQueue.push({
+              resolve: () => resolve(request(method, path, body, options, true)),
+              reject: (e) => reject(e)
+            });
+          });
+        }
+      }
+    }
+
     handleError(err);
   }
 };
@@ -107,6 +159,7 @@ export const api = {
   get: (path, options) => request("GET", path, undefined, options),
   post: (path, body, options) => request("POST", path, body, options),
   put: (path, body, options) => request("PUT", path, body, options),
+  patch: (path, body, options) => request("PATCH", path, body, options),
   del: (path, options) => request("DELETE", path, undefined, options),
   upload: (path, formData, options) =>
     request("POST", path, formData, { ...options, isForm: true }),

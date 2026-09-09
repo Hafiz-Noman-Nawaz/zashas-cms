@@ -14,6 +14,7 @@ export default function ProtectedLayout({ children }) {
   const pathname = usePathname();
   const initialLoad = useRef(true);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!status.loading && !user) {
@@ -22,6 +23,9 @@ export default function ProtectedLayout({ children }) {
   }, [status.loading, user, router]);
 
   useEffect(() => {
+    // Auto-close mobile sidebar when navigating
+    setSidebarOpen(false);
+
     if (initialLoad.current) {
       initialLoad.current = false;
       return;
@@ -42,10 +46,13 @@ export default function ProtectedLayout({ children }) {
   return (
     <div className="min-h-screen bg-sand-50">
       <div className="flex">
-        <Sidebar />
-        <div className="flex min-h-screen flex-1 flex-col">
-          <Topbar isNavigating={isNavigating} />
-          <main className="flex-1 px-6 py-8">{children}</main>
+        <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+        <div className="flex min-h-screen flex-1 flex-col min-w-0">
+          <Topbar 
+            isNavigating={isNavigating} 
+            onToggleSidebar={() => setSidebarOpen((prev) => !prev)} 
+          />
+          <main className="flex-1 px-4 sm:px-6 py-6 sm:py-8 max-w-7xl w-full mx-auto">{children}</main>
         </div>
       </div>
     </div>
